@@ -31,7 +31,7 @@ pub use manager::{
     validate_scalar_index_column, CompactResult, NamespaceManager, UpsertRow, LIST_MAX_LIMIT,
 };
 pub use metrics::CoreMetrics;
-pub use namespace::NamespaceId;
+pub use namespace::{NamespaceId, MAX_NAMESPACE_LEN};
 pub use query::{
     validate_ivf_pq_options, FacetRequest, FuzzyMaxEditDistance, FuzzyRequest, IndexRequest,
     QueryRequest,

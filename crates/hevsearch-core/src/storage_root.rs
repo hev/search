@@ -689,4 +689,47 @@ mod tests {
         assert_eq!(rendered, "file:///srv/hevsearch_data");
         assert_eq!(StorageRoot::parse(&rendered).unwrap(), root);
     }
+
+    #[test]
+    fn expanded_namespace_preserves_case_dots_underscores_and_128_bytes() {
+        let max_len = format!(
+            "tpufbench_Cohere.1M-{}",
+            "A".repeat(crate::MAX_NAMESPACE_LEN - "tpufbench_Cohere.1M-".len())
+        );
+        assert_eq!(max_len.len(), crate::MAX_NAMESPACE_LEN);
+
+        for name in [
+            "tpufbench_Cohere_1M.v3-parity",
+            ".hidden..ns",
+            max_len.as_str(),
+        ] {
+            let id = ns(name);
+
+            let s3_prefixed = StorageRoot::parse("s3://my-bucket/hev/prod").unwrap();
+            assert_eq!(
+                s3_prefixed.namespace_uri(&id),
+                format!("s3://my-bucket/hev/prod/{name}")
+            );
+            assert_eq!(
+                s3_prefixed.namespace_object_path(&id),
+                format!("hev/prod/{name}")
+            );
+            let obj_path = object_store::path::Path::from(s3_prefixed.namespace_object_path(&id));
+            assert_eq!(obj_path.parts().last().unwrap().as_ref(), name);
+
+            let gs_root = StorageRoot::parse("gs://my-gcs-bucket").unwrap();
+            assert_eq!(
+                gs_root.namespace_uri(&id),
+                format!("gs://my-gcs-bucket/{name}")
+            );
+            assert_eq!(gs_root.namespace_object_path(&id), name);
+
+            let local_root = StorageRoot::local("/srv/hevsearch_data").unwrap();
+            assert_eq!(
+                local_root.namespace_uri(&id),
+                format!("file:///srv/hevsearch_data/{name}")
+            );
+            assert_eq!(local_root.namespace_object_path(&id), name);
+        }
+    }
 }

@@ -145,6 +145,48 @@ pub async fn test_state_offline() -> (AppState, tempfile::TempDir) {
     (state, tmp)
 }
 
+/// Build an `AppState` backed by a temporary local filesystem storage
+/// root (no MinIO or network required).
+pub async fn test_state_local() -> (AppState, tempfile::TempDir) {
+    let tmp = tempfile::tempdir().unwrap();
+    let storage_dir = tmp.path().join("storage");
+    let cache_dir = tmp.path().join("cache");
+    std::fs::create_dir_all(&storage_dir).unwrap();
+    std::fs::create_dir_all(&cache_dir).unwrap();
+    let metrics = test_metrics();
+
+    let manager = Arc::new(NamespaceManager::new(
+        StorageRoot::local(&storage_dir).unwrap(),
+        HashMap::new(),
+        Arc::clone(&metrics),
+    ));
+    let cache = Arc::new(
+        NamespaceCache::new(
+            4 * 1024 * 1024,
+            &cache_dir,
+            16 * 1024 * 1024,
+            Arc::clone(&metrics),
+        )
+        .await
+        .unwrap(),
+    );
+    let service = Arc::new(NamespaceService::new(
+        Arc::clone(&manager),
+        cache,
+        Arc::clone(&metrics),
+    ));
+    let state = AppState {
+        service,
+        manager,
+        metrics,
+        operations: Arc::new(OperationRegistry::new()),
+        max_body_bytes: 32 * 1024 * 1024,
+        import_max_bytes: 0,
+        import_tmp_dir: tmp.path().to_path_buf(),
+    };
+    (state, tmp)
+}
+
 /// Convenience: a minimal `AppConfig` for tests that need config
 /// values without round-tripping through process env.
 pub fn dummy_config() -> AppConfig {
