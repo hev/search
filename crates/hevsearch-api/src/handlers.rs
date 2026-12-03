@@ -937,6 +937,16 @@ pub async fn aggregate(
     Ok(Json(state.manager.aggregate(&request).await?))
 }
 
+/// Execute a structured scalar query on one namespace.
+pub async fn scalar_query(
+    State(state): State<AppState>,
+    Path(namespace): Path<String>,
+    Json(request): Json<hevsearch_core::scalar_query::ScalarQuery>,
+) -> Result<Json<hevsearch_core::scalar_query::ScalarQueryResult>, ApiError> {
+    let ns = NamespaceId::new(namespace)?;
+    Ok(Json(state.manager.scalar_query(&ns, &request).await?))
+}
+
 /// Read the physical typed namespace schema.
 pub async fn schema(
     State(state): State<AppState>,

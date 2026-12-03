@@ -18,6 +18,7 @@ pub mod object_cache;
 pub mod phrase;
 pub mod query;
 pub mod result;
+pub mod scalar_query;
 pub mod service;
 pub mod storage_root;
 pub mod vector;
