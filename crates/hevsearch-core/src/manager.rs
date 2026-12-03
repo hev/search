@@ -2801,6 +2801,39 @@ impl NamespaceManager {
             .map_err(|_| aggregate::invalid("aggregate deadline exceeded; no partial result"))?
     }
 
+    /// Run ordered top-k or exact grouped count against a single Lance snapshot.
+    pub async fn scalar_query(
+        &self,
+        ns: &NamespaceId,
+        request: &crate::scalar_query::ScalarQuery,
+    ) -> Result<crate::scalar_query::ScalarQueryResult, HevSearchError> {
+        use crate::{aggregate, scalar_query};
+        request.validate()?;
+        let work = async {
+            let Some((table, _)) = self.open_existing(ns).await? else {
+                return Ok(scalar_query::ScalarQueryResult::default());
+            };
+            let dataset = table
+                .dataset()
+                .ok_or_else(|| {
+                    HevSearchError::Unsupported("scalar query requires native Lance tables".into())
+                })?
+                .get()
+                .await
+                .map_err(|e| HevSearchError::Backend(e.to_string()))?;
+            let mut latest = dataset.as_ref().clone();
+            latest
+                .checkout_latest()
+                .await
+                .map_err(|e| HevSearchError::Backend(e.to_string()))?;
+            self.metrics.record_s3_request(ns, "scalar_query");
+            scalar_query::execute(Arc::new(latest), request).await
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(60), work)
+            .await
+            .map_err(|_| aggregate::invalid("scalar query deadline exceeded; no partial result"))?
+    }
+
     /// Compute value-count facets over the full filtered row set.
     ///
     /// This is independent of vector ranking and top-k: the scan

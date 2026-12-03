@@ -7,7 +7,7 @@ use std::{collections::BTreeMap, sync::Arc, time::Instant};
 
 use datafusion::{
     execution::runtime_env::RuntimeEnvBuilder,
-    physical_plan::{display::DisplayableExecutionPlan, execute_stream},
+    physical_plan::{display::DisplayableExecutionPlan, execute_stream, ExecutionPlan},
     prelude::{SQLOptions, SessionConfig, SessionContext},
 };
 use futures::TryStreamExt;
@@ -178,67 +178,14 @@ pub(crate) async fn execute(
         .display_indent()
         .to_string();
     let plan = df.create_physical_plan().await.map_err(invalid)?;
-    let mut rows = Vec::new();
-    let mut result_bytes = 2;
-    if !request.explain_only {
-        let mut stream = execute_stream(Arc::clone(&plan), ctx.task_ctx()).map_err(invalid)?;
-        while let Some(batch) = stream.try_next().await.map_err(invalid)? {
-            if rows.len() + batch.num_rows() > request.max_rows {
-                return Err(invalid(
-                    "aggregate result exceeds max_rows; add grouping or a tighter bound",
-                ));
-            }
-            // Bound Arrow output before encoding potentially wide/list values.
-            if batch.get_array_memory_size() > MAX_BYTES * 4 {
-                return Err(invalid("aggregate output batch exceeds memory budget"));
-            }
-            // JSON has no decimal type: preserve scalar financial values as
-            // exact strings rather than round them through serde_json f64.
-            let mut columns = batch.columns().to_vec();
-            let mut fields = batch.schema().fields().to_vec();
-            for i in 0..columns.len() {
-                if matches!(
-                    columns[i].data_type(),
-                    arrow_schema::DataType::Decimal32(_, _)
-                        | arrow_schema::DataType::Decimal64(_, _)
-                        | arrow_schema::DataType::Decimal128(_, _)
-                        | arrow_schema::DataType::Decimal256(_, _)
-                ) {
-                    columns[i] = arrow_cast::cast(&columns[i], &arrow_schema::DataType::Utf8)
-                        .map_err(invalid)?;
-                    fields[i] = Arc::new(arrow_schema::Field::new(
-                        fields[i].name(),
-                        arrow_schema::DataType::Utf8,
-                        true,
-                    ));
-                }
-            }
-            let batch = arrow_array::RecordBatch::try_new(
-                Arc::new(arrow_schema::Schema::new(fields)),
-                columns,
-            )
-            .map_err(invalid)?;
-            let mut writer = arrow_json::WriterBuilder::new()
-                .with_explicit_nulls(true)
-                .build::<_, arrow_json::writer::JsonArray>(Vec::new());
-            writer.write(&batch).map_err(invalid)?;
-            writer.finish().map_err(invalid)?;
-            let encoded = writer.into_inner();
-            let values: Vec<serde_json::Value> =
-                serde_json::from_slice(&encoded).map_err(invalid)?;
-            for value in values {
-                result_bytes += serde_json::to_vec(&value).map_err(invalid)?.len()
-                    + usize::from(!rows.is_empty());
-                if result_bytes > request.max_bytes {
-                    return Err(invalid("aggregate result exceeds max_bytes"));
-                }
-                rows.push(value);
-            }
+    let (rows, result_bytes) = if request.explain_only {
+        if request.max_bytes < 2 {
+            return Err(invalid("aggregate result exceeds max_bytes"));
         }
-    }
-    if result_bytes > request.max_bytes {
-        return Err(invalid("aggregate result exceeds max_bytes"));
-    }
+        (Vec::new(), 2)
+    } else {
+        collect_rows(&ctx, Arc::clone(&plan), request.max_rows, request.max_bytes).await?
+    };
     let physical_plan = DisplayableExecutionPlan::with_full_metrics(plan.as_ref())
         .indent(true)
         .to_string();
@@ -254,6 +201,71 @@ pub(crate) async fn execute(
         result_bytes,
         executed: !request.explain_only,
     })
+}
+
+pub(crate) async fn collect_rows(
+    ctx: &SessionContext,
+    plan: Arc<dyn ExecutionPlan>,
+    max_rows: usize,
+    max_bytes: usize,
+) -> Result<(Vec<serde_json::Value>, usize), HevSearchError> {
+    let mut rows = Vec::new();
+    let mut result_bytes = 2;
+    let mut stream = execute_stream(plan, ctx.task_ctx()).map_err(invalid)?;
+    while let Some(batch) = stream.try_next().await.map_err(invalid)? {
+        if rows.len() + batch.num_rows() > max_rows {
+            return Err(invalid(
+                "aggregate result exceeds max_rows; add grouping or a tighter bound",
+            ));
+        }
+        // Bound Arrow output before encoding potentially wide/list values.
+        if batch.get_array_memory_size() > MAX_BYTES * 4 {
+            return Err(invalid("aggregate output batch exceeds memory budget"));
+        }
+        // JSON has no decimal type: preserve scalar financial values as
+        // exact strings rather than round them through serde_json f64.
+        let mut columns = batch.columns().to_vec();
+        let mut fields = batch.schema().fields().to_vec();
+        for i in 0..columns.len() {
+            if matches!(
+                columns[i].data_type(),
+                arrow_schema::DataType::Decimal32(_, _)
+                    | arrow_schema::DataType::Decimal64(_, _)
+                    | arrow_schema::DataType::Decimal128(_, _)
+                    | arrow_schema::DataType::Decimal256(_, _)
+            ) {
+                columns[i] = arrow_cast::cast(&columns[i], &arrow_schema::DataType::Utf8)
+                    .map_err(invalid)?;
+                fields[i] = Arc::new(arrow_schema::Field::new(
+                    fields[i].name(),
+                    arrow_schema::DataType::Utf8,
+                    true,
+                ));
+            }
+        }
+        let batch =
+            arrow_array::RecordBatch::try_new(Arc::new(arrow_schema::Schema::new(fields)), columns)
+                .map_err(invalid)?;
+        let mut writer = arrow_json::WriterBuilder::new()
+            .with_explicit_nulls(true)
+            .build::<_, arrow_json::writer::JsonArray>(Vec::new());
+        writer.write(&batch).map_err(invalid)?;
+        writer.finish().map_err(invalid)?;
+        let encoded = writer.into_inner();
+        let values: Vec<serde_json::Value> = serde_json::from_slice(&encoded).map_err(invalid)?;
+        for value in values {
+            result_bytes +=
+                serde_json::to_vec(&value).map_err(invalid)?.len() + usize::from(!rows.is_empty());
+            if result_bytes > max_bytes {
+                return Err(invalid("aggregate result exceeds max_bytes"));
+            }
+            rows.push(value);
+        }
+    }
+    if result_bytes > max_bytes {
+        return Err(invalid("aggregate result exceeds max_bytes"));
+    }
+    Ok((rows, result_bytes))
 }
 
 #[cfg(test)]

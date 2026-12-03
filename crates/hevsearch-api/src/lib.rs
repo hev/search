@@ -41,6 +41,7 @@ pub fn router(state: AppState) -> Router {
         .route("/ns/{namespace}/query", post(handlers::query))
         .route("/ns/{namespace}/facet", post(handlers::facet))
         .route("/ns/{namespace}/list", get(handlers::list))
+        .route("/ns/{namespace}/scalar-query", post(handlers::scalar_query))
         .route("/ns/{namespace}/warmup", post(handlers::warmup))
         .route("/ns", get(handlers::list_namespaces))
         .route("/ns/{namespace}", get(handlers::info))

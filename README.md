@@ -82,6 +82,8 @@ curl -X POST http://localhost:3000/ns/demo/query \
 
 Add `"filter": "id > 1000"` to scope the search, or `"include_vector": false` to drop vectors from the response.
 
+Use the [scalar query endpoint](docs/scalar-query.md) for ordered top-k and exact grouped counts.
+
 ### 4. Check the savings
 
 ```bash
