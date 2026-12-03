@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 use tower::ServiceExt;
 
 mod common;
-use common::{test_state, unique_namespace};
+use common::{test_state, test_state_local, unique_namespace};
 
 const DIM: usize = 8;
 
@@ -133,17 +133,97 @@ async fn read_and_admin_routes_are_reachable_without_authorization_header() {
 async fn invalid_namespace_returns_400() {
     let (app, _tmp) = build_app().await;
 
-    // `NOT_LOWERCASE` fails NamespaceId validation — manager/service
-    // never get invoked, the error short-circuits in the handler.
+    // Invalid namespace characters/traversal/length fail NamespaceId validation —
+    // manager/service never get invoked, the error short-circuits in the handler.
     let zero_vector: Vec<f32> = vec![0.0; DIM];
-    let body = json!({ "vector": zero_vector, "k": 1 });
-    let (status, payload) = post_json(app, "/ns/NOT_LOWERCASE/query".to_string(), body).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert!(
-        payload["error"]
-            .as_str()
-            .unwrap()
-            .contains("invalid namespace"),
-        "unexpected error payload: {payload}"
+    let over_max = "a".repeat(hevsearch_core::MAX_NAMESPACE_LEN + 1);
+    for bad_ns in ["bad!ns", "%2e", "%2e%2e", "foo%2fbar", over_max.as_str()] {
+        let body = json!({ "vector": zero_vector, "k": 1 });
+        let (status, payload) = post_json(app.clone(), format!("/ns/{bad_ns}/query"), body).await;
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "expected 400 for {bad_ns:?}, got {status}: {payload}"
+        );
+        assert!(
+            payload["error"]
+                .as_str()
+                .unwrap()
+                .contains("invalid namespace"),
+            "unexpected error payload for {bad_ns:?}: {payload}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn expanded_namespace_id_api_roundtrip_and_rejections() {
+    let (state, _tmp) = test_state_local().await;
+    let app = router(state);
+
+    let max_len_ns = format!(
+        "tpufbench_Cohere.1M-{}",
+        "X".repeat(hevsearch_core::MAX_NAMESPACE_LEN - "tpufbench_Cohere.1M-".len())
     );
+    assert_eq!(max_len_ns.len(), hevsearch_core::MAX_NAMESPACE_LEN);
+
+    for ns in ["tpufbench_Cohere_1M.v3-parity", max_len_ns.as_str()] {
+        let upsert_body = json!({
+            "rows": [
+                {"id": 1, "vector": [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]},
+                {"id": 2, "vector": [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}
+            ]
+        });
+        let (status, body) = post_json(app.clone(), format!("/ns/{ns}/upsert"), upsert_body).await;
+        assert_eq!(status, StatusCode::OK, "upsert {ns} failed: {body}");
+        assert_eq!(body["upserted"], 2);
+
+        let query_body = json!({
+            "vector": [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            "k": 1
+        });
+        let (status, body) = post_json(app.clone(), format!("/ns/{ns}/query"), query_body).await;
+        assert_eq!(status, StatusCode::OK, "query {ns} failed: {body}");
+        assert_eq!(body["results"][0]["id"], 1);
+    }
+
+    // Verify GET /ns lists both namespaces with exact casing and punctuation.
+    let list_resp = app
+        .clone()
+        .oneshot(Request::builder().uri("/ns").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(list_resp.status(), StatusCode::OK);
+    let list_bytes = to_bytes(list_resp.into_body(), usize::MAX).await.unwrap();
+    let list_json: Value = serde_json::from_slice(&list_bytes).unwrap();
+    let names: Vec<&str> = list_json["namespaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"tpufbench_Cohere_1M.v3-parity"),
+        "{names:?}"
+    );
+    assert!(names.contains(&max_len_ns.as_str()), "{names:?}");
+
+    // Verify invalid namespaces return 400.
+    let zero_vector: Vec<f32> = vec![0.0; DIM];
+    let over_max = "a".repeat(hevsearch_core::MAX_NAMESPACE_LEN + 1);
+    for bad_ns in ["bad!ns", "%2e", "%2e%2e", "foo%2fbar", over_max.as_str()] {
+        let body = json!({ "vector": zero_vector, "k": 1 });
+        let (status, payload) = post_json(app.clone(), format!("/ns/{bad_ns}/query"), body).await;
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "expected 400 for {bad_ns:?}, got {status}: {payload}"
+        );
+        assert!(
+            payload["error"]
+                .as_str()
+                .unwrap()
+                .contains("invalid namespace"),
+            "unexpected error payload for {bad_ns:?}: {payload}"
+        );
+    }
 }

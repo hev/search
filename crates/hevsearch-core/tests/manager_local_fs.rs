@@ -933,3 +933,124 @@ async fn local_fs_delete_removes_namespace_objects() {
         "delete should remove at least one object, got {deleted}"
     );
 }
+
+#[tokio::test]
+async fn local_fs_expanded_namespace_id_roundtrip() {
+    let dir = TempDir::new().unwrap();
+    let manager = local_manager(&dir);
+
+    let max_len_name = format!(
+        "tpufbench_Cohere.10M-{}",
+        "Z".repeat(hevsearch_core::MAX_NAMESPACE_LEN - "tpufbench_Cohere.10M-".len())
+    );
+    assert_eq!(max_len_name.len(), hevsearch_core::MAX_NAMESPACE_LEN);
+
+    let ns_tpuf = NamespaceId::new("tpufbench_Cohere_1M.v3-parity").unwrap();
+    let ns_max = NamespaceId::new(max_len_name.clone()).unwrap();
+    let ns_dot = NamespaceId::new(".ns..v1").unwrap();
+
+    for (idx, ns) in [&ns_tpuf, &ns_max, &ns_dot].into_iter().enumerate() {
+        let rows = vec![UpsertRow {
+            id: RowId::U64((idx as u64) + 1),
+            vector: unit_vector(idx),
+            vectors: None,
+            text: Some(format!("namespace {ns} document")),
+            attributes: serde_json::Map::new(),
+        }];
+        manager.upsert(ns, rows).await.expect("upsert expanded ns");
+        assert!(
+            dir.path().join(ns.as_str()).is_dir(),
+            "directory for {ns} must preserve exact name"
+        );
+    }
+
+    // FTS index + hybrid query + info on tpufbench-style namespace.
+    manager
+        .create_fts_index(&ns_tpuf)
+        .await
+        .expect("create fts index on expanded ns");
+    let query_res = manager
+        .query(
+            &ns_tpuf,
+            unit_vector(0),
+            None,
+            3,
+            None,
+            Some("document".into()),
+            None,
+            false,
+        )
+        .await
+        .expect("query expanded ns");
+    assert_eq!(query_res.results.len(), 1);
+    assert_eq!(query_res.results[0].id, 1);
+
+    let info = manager
+        .info(&ns_tpuf)
+        .await
+        .expect("info on expanded ns")
+        .expect("namespace info present");
+    assert_eq!(info.row_count, 1);
+    assert!(info.has_fts_index);
+
+    // Listing preserves exact case, dots, underscores, and 128-byte names.
+    let listed = manager.list_namespaces().await.expect("list namespaces");
+    assert!(listed.contains(&ns_tpuf.as_str().to_string()), "{listed:?}");
+    assert!(listed.contains(&max_len_name), "{listed:?}");
+    assert!(listed.contains(&".ns..v1".to_string()), "{listed:?}");
+
+    // Case-distinct namespaces stay isolated on case-sensitive filesystems.
+    #[cfg(target_os = "linux")]
+    {
+        let ns_upper = NamespaceId::new("CaseCheck_Alpha").unwrap();
+        let ns_lower = NamespaceId::new("casecheck_alpha").unwrap();
+        manager
+            .upsert(&ns_upper, vec![(10u64, unit_vector(3)).into()])
+            .await
+            .expect("upsert upper");
+        manager
+            .upsert(&ns_lower, vec![(20u64, unit_vector(4)).into()])
+            .await
+            .expect("upsert lower");
+
+        let upper_hits = manager
+            .query(&ns_upper, unit_vector(3), None, 5, None, None, None, false)
+            .await
+            .expect("query upper");
+        let lower_hits = manager
+            .query(&ns_lower, unit_vector(4), None, 5, None, None, None, false)
+            .await
+            .expect("query lower");
+        assert_eq!(upper_hits.results.len(), 1);
+        assert_eq!(upper_hits.results[0].id, 10);
+        assert_eq!(lower_hits.results.len(), 1);
+        assert_eq!(lower_hits.results[0].id, 20);
+
+        manager.delete(&ns_upper).await.expect("delete upper");
+        let still_there = manager
+            .info(&ns_lower)
+            .await
+            .expect("info lower after deleting upper");
+        assert!(still_there.is_some());
+    }
+
+    // Deleting one expanded namespace removes its objects without touching siblings.
+    let deleted = manager.delete(&ns_max).await.expect("delete 128-byte ns");
+    assert!(deleted > 0);
+    assert!(
+        manager
+            .info(&ns_max)
+            .await
+            .expect("info after delete")
+            .is_none(),
+        "deleted 128-byte namespace must no longer exist"
+    );
+    assert!(
+        manager
+            .info(&ns_tpuf)
+            .await
+            .expect("sibling info after delete")
+            .is_some(),
+        "sibling expanded namespace must remain intact"
+    );
+}
