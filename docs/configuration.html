@@ -223,24 +223,24 @@ GOOGLE_APPLICATION_CREDENTIALS=/etc/hevsearch/gcp-sa.json</code></pre>
 
     <h2 id="object-cache">Object cache</h2>
     <p>The object cache is a separate, optional layer from the result cache above. It is a local byte-range cache that sits <em>under</em> the storage engine: on a cache miss the engine still reads the namespace's data and index files from object storage, but those reads are served from local disk on subsequent queries. It accelerates cold and novel queries (different filters, new vectors) that the result cache cannot help, because they never hit object storage twice for the same bytes.</p>
-    <p>It only caches immutable, uniquely-named objects (data fragments and index files, which are written once and never mutated). Manifests, version pointers, and transaction logs are always read straight through, so a write, delete, compaction, or index build is reflected immediately &mdash; the cache cannot serve stale data. It is disabled by default.</p>
+    <p>It only caches immutable, uniquely-named objects (data fragments and index files, which are written once and never mutated). Manifests, version pointers, and transaction logs are always read straight through. With remote storage and an explicit <code>HEVSEARCH_CACHE_NVME_PATH</code>, Search enables the object cache with an additional 1 GiB byte budget on that volume. Explicit object-cache settings take precedence.</p>
 
     <table>
       <thead><tr><th>Variable</th><th>Default</th><th>Description</th></tr></thead>
       <tbody>
         <tr>
           <td><code>HEVSEARCH_OBJECT_CACHE_ENABLED</code></td>
-          <td><code>false</code></td>
-          <td>Enable the byte-range object cache. When off, every object-storage read goes straight to the backend.</td>
+          <td><code>true</code> for remote storage with <code>HEVSEARCH_CACHE_NVME_PATH</code> set, otherwise <code>false</code></td>
+          <td>Override automatic enablement. Set to <code>false</code> to send object-storage reads directly to the backend.</td>
         </tr>
         <tr>
           <td><code>HEVSEARCH_OBJECT_CACHE_DIR</code></td>
-          <td><code>/tmp/hevsearch-object-cache</code></td>
+          <td><code>${HEVSEARCH_CACHE_NVME_PATH}/objects</code> with automatic enablement, otherwise <code>/tmp/hevsearch-object-cache</code></td>
           <td>Directory for cached object bytes. In production, point this at a fast local SSD/NVMe. Existing files are scanned and counted toward the capacity on startup, so the cache survives a restart within its byte budget.</td>
         </tr>
         <tr>
           <td><code>HEVSEARCH_OBJECT_CACHE_BYTES</code></td>
-          <td><code>10737418240</code> (10 GB)</td>
+          <td><code>1073741824</code> (1 GiB) with automatic enablement, otherwise <code>10737418240</code> (10 GiB)</td>
           <td>Maximum bytes of cached object data held on disk. When full, least-recently-used entries are evicted. The cap is enforced across restarts (small per-entry size sidecars are negligible additional overhead).</td>
         </tr>
         <tr>

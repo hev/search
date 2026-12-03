@@ -24,7 +24,7 @@ Benchmarked at 100,000 vectors of 1536 dimensions against AWS S3 in `eu-west-1`:
 | Warm (byte-identical repeat, served from cache) | ~72 µs |
 | End-to-end HTTP, warm | < 5 ms |
 
-Two things decide latency. An **IVF_PQ index** turns an unindexed ~25 s scan into a ~979 ms cold query — build it with `POST /ns/{ns}/index` after your first writes. The **result cache** returns byte-identical repeats in microseconds; any write advances the namespace version and drops its cached results, so it never serves stale data. Novel queries miss the result cache and pay the cold cost; an optional NVMe **object cache** (`HEVSEARCH_OBJECT_CACHE_ENABLED=true`) keeps the underlying S3 byte-ranges local so even new queries over already-read data skip the round-trips.
+An **IVF_PQ index** turns an unindexed ~25 s scan into a ~979 ms cold query. Build it with `POST /ns/{ns}/index` after your first writes. The **result cache** returns byte-identical repeats in microseconds and uses the namespace version to invalidate results after writes. The NVMe **object cache** keeps immutable byte ranges local for new queries over already-read data. Setting `HEVSEARCH_CACHE_NVME_PATH` enables it for remote storage with a 1 GiB budget under that directory. Use `HEVSEARCH_OBJECT_CACHE_ENABLED=false` to opt out.
 
 Embedded/container hosts can make that residency a readiness contract. Every
 successful IVF_PQ build emits a versioned hydration manifest containing the

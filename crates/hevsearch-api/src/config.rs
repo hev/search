@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use hevsearch_core::{Scheme, StorageRoot};
@@ -41,13 +41,13 @@ pub struct AppConfig {
     pub storage_options: HashMap<String, String>,
     /// Object cache (issue #51): when `true`, Lance object-store reads (index
     /// and data byte ranges) are served from a local-NVMe cache, cutting S3
-    /// round-trips on warm/repeat/novel queries. `HEVSEARCH_OBJECT_CACHE_ENABLED`
-    /// (default off).
+    /// round-trips on warm/repeat/novel queries. Defaults on for remote
+    /// storage when the operator configures `HEVSEARCH_CACHE_NVME_PATH`.
     pub object_cache_enabled: bool,
     /// Directory for the object cache. `HEVSEARCH_OBJECT_CACHE_DIR`.
     pub object_cache_dir: PathBuf,
     /// Object cache on-disk capacity in bytes (LRU eviction).
-    /// `HEVSEARCH_OBJECT_CACHE_BYTES` (default 10 GiB).
+    /// `HEVSEARCH_OBJECT_CACHE_BYTES` (1 GiB with automatic enablement).
     pub object_cache_bytes: u64,
     /// Largest single read the object cache will buffer + cache; larger reads
     /// stream straight through uncached, bounding the RAM one miss can use.
@@ -131,8 +131,10 @@ impl AppConfig {
         let cache_memory_bytes: usize = env_or("HEVSEARCH_CACHE_MEMORY_BYTES", "67108864")
             .parse()
             .context("HEVSEARCH_CACHE_MEMORY_BYTES")?;
-        let cache_nvme_path =
-            PathBuf::from(env_or("HEVSEARCH_CACHE_NVME_PATH", "/tmp/hevsearch-cache"));
+        let configured_nvme_path = std::env::var_os("HEVSEARCH_CACHE_NVME_PATH").map(PathBuf::from);
+        let cache_nvme_path = configured_nvme_path
+            .clone()
+            .unwrap_or_else(|| PathBuf::from("/tmp/hevsearch-cache"));
         let cache_nvme_bytes: usize = env_or("HEVSEARCH_CACHE_NVME_BYTES", "268435456")
             .parse()
             .context("HEVSEARCH_CACHE_NVME_BYTES")?;
@@ -140,14 +142,19 @@ impl AppConfig {
             .parse()
             .context("HEVSEARCH_MAX_BODY_BYTES")?;
 
-        let object_cache_enabled = env_bool("HEVSEARCH_OBJECT_CACHE_ENABLED", false)?;
-        let object_cache_dir = PathBuf::from(env_or(
-            "HEVSEARCH_OBJECT_CACHE_DIR",
-            "/tmp/hevsearch-object-cache",
-        ));
-        let object_cache_bytes: u64 = env_or("HEVSEARCH_OBJECT_CACHE_BYTES", "10737418240")
-            .parse()
-            .context("HEVSEARCH_OBJECT_CACHE_BYTES")?;
+        let (object_cache_enabled, default_object_cache_dir, default_object_cache_bytes) =
+            object_cache_defaults(
+                storage_root.scheme(),
+                configured_nvme_path.as_deref(),
+                env_bool("HEVSEARCH_OBJECT_CACHE_ENABLED")?,
+            );
+        let object_cache_dir = std::env::var_os("HEVSEARCH_OBJECT_CACHE_DIR")
+            .map(PathBuf::from)
+            .unwrap_or(default_object_cache_dir);
+        let object_cache_bytes: u64 =
+            env_or("HEVSEARCH_OBJECT_CACHE_BYTES", default_object_cache_bytes)
+                .parse()
+                .context("HEVSEARCH_OBJECT_CACHE_BYTES")?;
         // Default 256 MiB; see hevsearch_core::object_cache::DEFAULT_MAX_ENTRY_BYTES.
         let object_cache_max_entry_bytes: u64 =
             env_or("HEVSEARCH_OBJECT_CACHE_MAX_ENTRY_BYTES", "268435456")
@@ -381,22 +388,70 @@ fn env_or(key: &str, default: &str) -> String {
     std::env::var(key).unwrap_or_else(|_| default.to_string())
 }
 
-fn env_bool(key: &str, default: bool) -> anyhow::Result<bool> {
+/// An explicitly provisioned cache volume can absorb immutable reads on
+/// result-cache misses. Reserve a smaller automatic budget so explicit
+/// object-cache configurations retain their current directory and capacity.
+fn object_cache_defaults(
+    scheme: Scheme,
+    configured_nvme_path: Option<&Path>,
+    enabled_override: Option<bool>,
+) -> (bool, PathBuf, &'static str) {
+    if let (Scheme::S3 | Scheme::Gcs, Some(path), None) =
+        (scheme, configured_nvme_path, enabled_override)
+    {
+        return (true, path.join("objects"), "1073741824");
+    }
+    (
+        enabled_override.unwrap_or(false),
+        PathBuf::from("/tmp/hevsearch-object-cache"),
+        "10737418240",
+    )
+}
+
+fn env_bool(key: &str) -> anyhow::Result<Option<bool>> {
     match std::env::var(key) {
         Ok(v) => match v.to_ascii_lowercase().as_str() {
-            "1" | "true" | "yes" | "on" => Ok(true),
-            "0" | "false" | "no" | "off" | "" => Ok(false),
+            "1" | "true" | "yes" | "on" => Ok(Some(true)),
+            "0" | "false" | "no" | "off" | "" => Ok(Some(false)),
             other => Err(anyhow::anyhow!(
                 "{key} must be one of: true, false, 1, 0, yes, no, on, off — got {other:?}"
             )),
         },
-        Err(_) => Ok(default),
+        Err(_) => Ok(None),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn configured_nvme_enables_bounded_object_cache_for_remote_storage() {
+        let nvme = Path::new("/cache");
+        for scheme in [Scheme::S3, Scheme::Gcs] {
+            assert_eq!(
+                object_cache_defaults(scheme, Some(nvme), None),
+                (true, nvme.join("objects"), "1073741824")
+            );
+        }
+        assert!(!object_cache_defaults(Scheme::Local, Some(nvme), None).0);
+        assert!(!object_cache_defaults(Scheme::S3, None, None).0);
+    }
+
+    #[test]
+    fn explicit_object_cache_switch_preserves_existing_defaults() {
+        let nvme = Path::new("/cache");
+        for enabled in [true, false] {
+            assert_eq!(
+                object_cache_defaults(Scheme::S3, Some(nvme), Some(enabled)),
+                (
+                    enabled,
+                    PathBuf::from("/tmp/hevsearch-object-cache"),
+                    "10737418240"
+                )
+            );
+        }
+    }
 
     #[test]
     fn sensitive_storage_keys_are_recognised() {

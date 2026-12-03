@@ -117,7 +117,7 @@ handler</code></pre>
     </table>
 
     <h2>Object cache</h2>
-    <p>The result cache above answers a whole query from a single cached payload, so a repeated query reads nothing from object storage. It cannot help a query it has never seen &mdash; a new filter, a new vector, or the first query after a restart still falls through to the backend, where cold latency is dominated by object-storage reads. The object cache is an optional second layer that targets exactly those reads. It is disabled by default and enabled with <code>HEVSEARCH_OBJECT_CACHE_ENABLED</code>.</p>
+    <p>The result cache above answers a whole query from a single cached payload, so a repeated query reads nothing from object storage. A new filter or vector still runs a search. The object cache serves immutable reads from local disk once those bytes are warm. Setting <code>HEVSEARCH_CACHE_NVME_PATH</code> enables this layer for remote storage. <code>HEVSEARCH_OBJECT_CACHE_ENABLED</code> overrides that default.</p>
     <p>It sits one level below the storage engine: a local byte-range cache wrapped around the object store the engine reads through. When the engine asks for a range of a file, the cache serves it from local disk if present, otherwise fetches it from object storage and keeps a copy. The next query that touches the same data and index bytes &mdash; even a different query shape &mdash; is served locally.</p>
 
     <h3>What it caches, and why that is safe</h3>

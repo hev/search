@@ -827,6 +827,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn concurrent_reads_share_one_immutable_range_fetch() {
+        let tmp = tempfile::tempdir().unwrap();
+        let inner: Arc<dyn ObjectStore> = Arc::new(InMemory::new());
+        let loc = OPath::from("ns/data/vectors.lance");
+        let contents: Vec<u8> = (0..=255).cycle().take(1024 * 1024).collect();
+        inner
+            .put(&loc, PutPayload::from(contents.clone()))
+            .await
+            .unwrap();
+        let (cache, metrics) = cache(tmp.path(), inner);
+        let options = GetOptions {
+            range: Some(GetRange::Bounded(17..65_536)),
+            ..Default::default()
+        };
+
+        let reads = (0..16).map(|_| async {
+            cache
+                .get_opts(&loc, options.clone())
+                .await
+                .unwrap()
+                .bytes()
+                .await
+                .unwrap()
+        });
+        for result in futures::future::join_all(reads).await {
+            assert_eq!(result.as_ref(), &contents[17..65_536]);
+        }
+        let (inner_gets, hits, misses, _, _) = metrics.snapshot();
+        assert_eq!((inner_gets, hits, misses), (1, 15, 1));
+    }
+
+    #[tokio::test]
     async fn hydrated_whole_object_serves_arbitrary_subranges() {
         let tmp = tempfile::tempdir().unwrap();
         let inner: Arc<dyn ObjectStore> = Arc::new(InMemory::new());
