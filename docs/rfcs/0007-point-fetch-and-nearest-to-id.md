@@ -11,7 +11,7 @@ Tracking issue: _TBD_
 > to get it (no `GET /ns/{ns}/doc/{id}`; fetch-by-id is an emulated `/list` scan).
 > This sits on the **engine** side of the split — it needs the stored vector and
 > the ANN index, both of which live here — so the fix is here. Hard fork: lands
-> here, stays here, no upstream PR (`AGENTS.md` § "This is a hard fork"). The edge
+> here, stays here, no upstream PR ([engine change guide](README.md#engine-changes)). The edge
 > twin is `../layer/docs/rfcs/0086-hev-search-vectorstore-backend.md`.
 
 ## Summary
@@ -59,8 +59,7 @@ typed against the namespace exactly like a delete id.
 
 ## Why this is the right layer (engine, not a gateway round-trip)
 
-`CLAUDE.md` is explicit that **point-fetch-by-id is Layer's** (the document cache
-"adds point-fetch-by-id, which the engine lacks. Complementary, not redundant").
+The [engine change guide](README.md#engine-changes) assigns **point-fetch-by-id** to Layer’s document cache.
 This RFC does **not** dispute that for the row-lookup case. It draws the line at
 the **vector** case:
 
@@ -74,7 +73,7 @@ the **vector** case:
   shipping a full vector each way, and step (1) is itself the missing cheap read.
   Resolving the seed **inside** the engine, next to the data and the index, is the
   data-local placement; it is the same "don't make the gateway reimplement what the
-  engine owns" smell (`CLAUDE.md`) the metadata-column and filter work already
+  engine owns" smell ([engine change guide](README.md#engine-changes)) the metadata-column and filter work already
   settled.
 
 So **seed-by-id ANN** belongs in the engine. The **point-read** route is a
@@ -121,7 +120,7 @@ the headline and is **not** a replacement for Layer's document cache:
 - Its only job is to make the cache **miss-fill** (and any `fetch_vector`) an
   indexed lookup instead of an ordered `/list` scan. The cache still fronts
   point-fetch; this is the authoritative read behind it.
-- Because `CLAUDE.md` assigns point-fetch-by-id to the edge, this route is
+- Because the [engine change guide](README.md#engine-changes) assigns point-fetch-by-id to the edge, this route is
   **deferrable**: if the `/list`+filter emulation is fast enough in practice
   (Layer's `shop` Wave verification will tell), it need not ship at all. Ship it
   only if a measured miss-fill cost justifies it.
@@ -197,8 +196,7 @@ which always carries the vector (`result.rs:131`) — the cache wants the whole 
 
 ## Fork delta
 
-Pure **additive engine capability** on a hard fork — no upstream PR (`AGENTS.md`
-§ "This is a hard fork"). Read-path only: a new request field, an optional read
+Pure **additive engine capability** on a hard fork — no upstream PR ([engine change guide](README.md#engine-changes)). Read-path only: a new request field, an optional read
 route, and a `seed_vector` helper reusing the existing id-predicate machinery. No
 schema, index, or storage delta to track against a cherry-pick.
 
@@ -217,6 +215,4 @@ schema, index, or storage delta to track against a cherry-pick.
 - engine RFC 0003 — per-row delete; the `id IN (…)` / `to_sql_literal` sibling.
 - `../layer/docs/rfcs/0086-hev-search-vectorstore-backend.md` — edge twin; the
   `kind: search` backend and its `nearest_to_id` mapping.
-- `CLAUDE.md` § "Engine (keep) vs edge (shed)" — "the document cache adds
-  point-fetch-by-id, which the engine lacks. Complementary, not redundant"; the
-  "don't make Layer reimplement what the engine owns" rule.
+- See the [engine change guide](README.md#engine-changes).

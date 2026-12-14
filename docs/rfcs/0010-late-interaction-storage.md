@@ -15,8 +15,7 @@ Tracking issue: _TBD_
 > (`f32` default, `f16`) fixed at first write like dimension/kind/metric, and adopt
 > **[Iso-ModernColBERT](https://huggingface.co/topk-io/Iso-ModernColBERT)** (128-dim,
 > cosine, f16, Apache-2.0) as the reference model the BEIR multivector harness
-> benchmarks against. Storage is an **engine** concern (`CLAUDE.md` § "search owns
-> the engine"), so the fix is here. Hard fork: lands here, stays here, no upstream PR.
+> benchmarks against. Storage is an **engine** concern ([engine change guide](README.md#engine-changes)), so the fix is here. Hard fork: lands here, stays here, no upstream PR.
 
 ## Summary
 
@@ -138,7 +137,7 @@ schema, never persist it twice where it can drift (the RFC 0009 discipline).
 
 ### Iso-ModernColBERT as the reference model
 
-The engine is bring-your-own-vector (`CLAUDE.md` § "Embedding"), so adopting a
+The engine is bring-your-own-vector ([engine change guide](README.md#engine-changes)), so adopting a
 reference model is a **benchmark and documentation** act, not a code dependency —
 the engine never runs the model. But naming one matters: it fixes the dimension
 (128), the metric (cosine), and the precision (f16) the storage path is tuned for,
@@ -270,8 +269,7 @@ available-but-opt-in knob and f32 stays the default.
 
 ## Fork delta
 
-Pure **additive engine capability** on a hard fork — no upstream PR (`AGENTS.md`
-§ "This is a hard fork"). Record the `token_precision` namespace property, the
+Pure **additive engine capability** on a hard fork — no upstream PR ([engine change guide](README.md#engine-changes)). Record the `token_precision` namespace property, the
 per-precision inner-item construction at `manager.rs:675`, and the write/introspect
 plumbing so a hand cherry-pick doesn't fight them. No subtractive edge removal. No
 new dependency — `f16` vectors are in the pinned `lancedb 0.29.0` (`Cargo.toml:24`);
@@ -307,5 +305,4 @@ int8/PLAID, if pursued later, is the rung that would add one.
   "~500 KB/entry … a later question" this RFC takes up;
   `../layer/docs/rfcs/0049-late-interaction-video-retrieval.md` — the two-stage
   FDE+gateway-MaxSim shape for a store *without* native MaxSim (contrast).
-- `CLAUDE.md` § "search owns the engine" / "Embedding" (BYO-vector);
-  `AGENTS.md` § "This is a hard fork".
+- See the [engine change guide](README.md#engine-changes).

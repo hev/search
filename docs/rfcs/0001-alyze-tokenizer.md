@@ -33,12 +33,11 @@ Tracking issue: [#5](https://github.com/hev/search/issues/5)
 > by `word_v4` — i.e. by alyze. Adopting alyze makes the engine's lexical
 > behavior **match what a Turbopuffer client already expects**. This is a
 > wire-fidelity argument, not just a relevance tweak — and it lands squarely on
-> the **engine** side of the engine/edge split (`CLAUDE.md`), so it belongs here.
+> the **engine** side of the engine/edge split ([engine change guide](README.md#engine-changes)), so it belongs here.
 > It is **additive engine capability**, and on a hard fork that means it lands
 > here and stays here: `word_v4` parity exists to match the Turbopuffer wire Layer
 > fronts the engine with, so it is **Layer-opinionated** engine work, not a
-> generically-upstreamable tokenizer. No upstream PR (`AGENTS.md` § "This is a
-> hard fork").
+> generically-upstreamable tokenizer. No upstream PR ([engine change guide](README.md#engine-changes)).
 
 ## Summary
 
@@ -244,7 +243,7 @@ phased-eval discipline the portfolio uses elsewhere.
 
 ## Fork delta
 
-`hev/search` is a **hard fork** now (`AGENTS.md` § "This is a hard fork"), so this
+`hev/search` is a **hard fork** now ([engine change guide](README.md#engine-changes)), so this
 change lands here and stays here — **no upstream PR to `gordonmurray/firnflow`.**
 The motivation is itself Layer-opinionated: `word_v4` parity exists to match the
 Turbopuffer wire Layer fronts the engine with, so an external-analyzer surface
@@ -279,4 +278,4 @@ There is **no subtractive edge removal** here — this is pure engine capability
 - `bench/` — BEIR/FiQA quality harness for the eval gate.
 - `../layer/docs/rfcs/0086-hev-search-vectorstore-backend.md` — the edge view: Layer
   operates this engine behind a Turbopuffer-shaped wire (the parity motivation).
-- `CLAUDE.md` § "Engine (keep) vs edge (shed)", `AGENTS.md` § "Change protocol".
+- See the [engine change guide](README.md#engine-changes).

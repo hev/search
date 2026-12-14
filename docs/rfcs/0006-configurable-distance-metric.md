@@ -10,7 +10,7 @@ Tracking issue: _TBD_
 > (cosine / euclidean / dot), and Layer fronts this engine with that wire
 > (`../layer/docs/rfcs/0086-…`, the edge twin). A cosine- or dot-product namespace
 > therefore cannot be mirrored onto `search` faithfully today. The metric is an
-> index/scoring property — **engine** side of the split (`CLAUDE.md`) — so the fix
+> index/scoring property — **engine** side of the split ([engine change guide](README.md#engine-changes)) — so the fix
 > is here. Hard fork: lands here, stays here, no upstream PR.
 
 ## Summary
@@ -61,7 +61,7 @@ primary fix:
 - It only fakes cosine; **dot product** has no L2-normalization trick (it depends on
   magnitude), so it cannot be emulated at all.
 - It is edge math standing in for an engine property — the "don't make Layer
-  reimplement what the engine owns" smell (`CLAUDE.md`). The metric belongs to the
+  reimplement what the engine owns" smell ([engine change guide](README.md#engine-changes)). The metric belongs to the
   index.
 
 So the engine exposes the metric. Layer stays the edge.
@@ -139,7 +139,7 @@ fixed").
 ## Alternatives considered
 
 - **Gateway-side normalization for cosine.** Rejected — mutates returned vectors,
-  cannot emulate dot product, and is edge math for an engine property (`CLAUDE.md`).
+  cannot emulate dot product, and is edge math for an engine property ([engine change guide](README.md#engine-changes)).
 - **Per-request metric.** Rejected — the metric is baked into the built index;
   a per-request choice would force re-ranking or a second index. Per-namespace,
   fixed at creation, matches both Lance's index model and Turbopuffer's wire.
@@ -148,8 +148,7 @@ fixed").
 
 ## Fork delta
 
-Pure **additive engine capability** on a hard fork — no upstream PR (`AGENTS.md`
-§ "This is a hard fork"). Record the `distance_metric` namespace property and the
+Pure **additive engine capability** on a hard fork — no upstream PR ([engine change guide](README.md#engine-changes)). Record the `distance_metric` namespace property and the
 build/query plumbing so a hand cherry-pick doesn't fight it. No subtractive edge
 removal.
 
@@ -166,5 +165,4 @@ removal.
 - `../layer/docs/rfcs/0086-hev-search-vectorstore-backend.md` — edge twin;
   `Index.spec.backend.distanceMetric` and the `MetricMismatch` validation this
   makes real.
-- `CLAUDE.md` § "Engine (keep) vs edge (shed)" / "What the engine is NOT";
-  `AGENTS.md` § "The engine/edge test".
+- See the [engine change guide](README.md#engine-changes).

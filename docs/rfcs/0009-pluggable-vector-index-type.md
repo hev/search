@@ -8,7 +8,7 @@ Tracking issue: _TBD_
 > `kind` field but the handler rejects everything except `"ivf_pq"`
 > (`handlers.rs:390`, `query.rs:276`). The query path exposes a single ANN knob —
 > `.nprobes(nprobes)` (`manager.rs:1697`) — with no candidate re-ranking. The index
-> structure is an **engine** concern (`CLAUDE.md` § "search owns the engine"), so
+> structure is an **engine** concern ([engine change guide](README.md#engine-changes)), so
 > the fix is here. Hard fork: lands here, stays here, no upstream PR.
 
 ## Summary
@@ -71,7 +71,7 @@ search knobs — no version bump, no new ANN code:
 **IVF_HNSW, not a global HNSW graph, is the right shape for this engine.** A single
 flat HNSW graph wants the whole graph resident in RAM — which fights the engine's
 moat: cold data lives on object storage, the foyer (L1 RAM / L2 NVMe) caches the
-hot working set (`CLAUDE.md` § "search owns the engine"). LanceDB's IVF_HNSW builds
+hot working set ([engine change guide](README.md#engine-changes)). LanceDB's IVF_HNSW builds
 a navigable graph *inside each IVF partition*, so the partition-as-object storage
 model is preserved and only probed partitions' graphs are pulled and cached. It is
 a graph index that fits the substrate we already have.
@@ -245,7 +245,7 @@ the selector unused. Log any dataset where it loses — silent omission reads as
 
 - **Global (flat) HNSW graph.** Rejected — wants the whole graph RAM-resident,
   which fights the object-storage + foyer model that is the engine's moat
-  (`CLAUDE.md`). LanceDB's per-partition IVF_HNSW keeps the partition-as-object
+  ([engine change guide](README.md#engine-changes)). LanceDB's per-partition IVF_HNSW keeps the partition-as-object
   layout and is the variant actually shipped on the pin.
 - **SPFresh / SPANN.** A genuinely interesting follow-up, deferred. SPFresh's
   headline is *incremental in-place index maintenance* — directly relevant to the
@@ -266,8 +266,7 @@ the selector unused. Log any dataset where it loses — silent omission reads as
 
 ## Fork delta
 
-Pure **additive engine capability** on a hard fork — no upstream PR (`AGENTS.md`
-§ "This is a hard fork"). Record the `kind` selector, the per-kind build params, and
+Pure **additive engine capability** on a hard fork — no upstream PR ([engine change guide](README.md#engine-changes)). Record the `kind` selector, the per-kind build params, and
 the `ef` / `refine_factor` query plumbing so a hand cherry-pick doesn't fight them.
 No subtractive edge removal. No new dependency — every builder and query knob is in
 the pinned `lancedb 0.29.0` (`Cargo.toml:24-25`).
@@ -297,5 +296,4 @@ the pinned `lancedb 0.29.0` (`Cargo.toml:24-25`).
   fixed-at-creation precedent and the `distance_type` plumbing this builds on.
 - `../layer/docs/rfcs/0086-hev-search-vectorstore-backend.md` — edge twin; the
   `Index` CR surface an operator-declared index kind would map to.
-- `CLAUDE.md` § "search owns the engine" / "Engine (keep) vs edge (shed)";
-  `AGENTS.md` § "The engine/edge test" / "This is a hard fork".
+- See the [engine change guide](README.md#engine-changes).

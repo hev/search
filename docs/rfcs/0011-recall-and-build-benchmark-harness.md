@@ -18,7 +18,7 @@ Tracking issue: [#16](https://github.com/hev/search/issues/16)
 > **never for build scratch.** This RFC versions the recall harness and adds a
 > **constrained-RAM build axis**, because index build on container hardware is a
 > guaranteed constraint, not a someday one. Engine-scoped (search/storage/indexing
-> is the engine's, `CLAUDE.md` § "search owns the engine"); the store-vs-store twin
+> is the engine's, [engine change guide](README.md#engine-changes)); the store-vs-store twin
 > is an *edge* artifact and lands in `../layer` (§ Edge mapping). Hard fork: lands
 > here, stays here.
 
@@ -144,7 +144,7 @@ on fiqa (`bench/results/.../fiqa_exact_vs_indexed/`) — that ceiling is the
 *embedding*, so BEIR conflates index recall with embedding quality. SIFT/GIST
 ground truth isolates **pure ANN index recall** (brute force = 1.0 by
 construction), which is exactly the index decision this harness exists to make.
-Vectors are bring-your-own (the engine's model — `CLAUDE.md`), so no embedding step
+Vectors are bring-your-own (the engine's model — [engine change guide](README.md#engine-changes)), so no embedding step
 is exercised; the harness upserts raw `.fvecs` and scores against the `.ivecs`
 ground-truth file.
 
@@ -269,10 +269,10 @@ constrained-container ceiling falls per variant.
 - **Ground-truth + recall is shared library code** (`crates/hevsearch-bench/src/recall.rs`),
   so the edge twin in `../layer` can depend on the same scoring and dataset
   loaders rather than reimplementing IR math (which would be a boundary smell —
-  `CLAUDE.md` § "don't make Layer reimplement what the engine owns").
+  [engine change guide](README.md#engine-changes)).
 - **Datasets** are fetched/cached out of band (a `scripts/` helper), not vendored;
   the harness takes a dataset path. Large datasets (SIFT10M/Deep) are opt-in by
-  flag, mirroring the `_100_runs_` / `_aws` skip discipline in CI (`AGENTS.md`).
+  flag, mirroring the `_100_runs_` / `_aws` skip discipline in CI ([engine change guide](README.md#engine-changes)).
 
 ### Output format
 
@@ -367,7 +367,7 @@ harness measures "which index, and at what build cost."
   force vs the engine's `only_if` prefilter agree at `recall = 1.0` on the fixture
   for several selectivities.
 - Integration runs are `#[ignore]` + MinIO-gated like the rest of the suite
-  (`AGENTS.md` § Build & test); the large-dataset runs carry the `_aws` /
+  ([engine change guide](README.md#engine-changes)); the large-dataset runs carry the `_aws` /
   large-data skip markers CI already honors.
 - A determinism test exists for synthetic vectors and derived ground truth. The
   filtered-recall follow-up must add the same property for synthetic attributes.
@@ -410,7 +410,7 @@ harness measures "which index, and at what build cost."
 
 Pure **additive engine tooling** plus the build-memory knobs the constrained-build
 axis justifies — both **local and permanent** on a hard fork, no upstream PR
-(`AGENTS.md` § "This is a hard fork"). No subtractive edge removal. The v1 harness
+([engine change guide](README.md#engine-changes)). No subtractive edge removal. The v1 harness
 rides the existing `hevsearch-bench` crate and the `bench/results/` layout; the new
 dependency surface is engine-local dataset/scoring code and, in a follow-up, a
 cgroup-limited build runner.
@@ -453,5 +453,4 @@ cgroup-limited build runner.
 - `../layer/docs/rfcs/0086-hev-search-vectorstore-backend.md` — the edge twin, the
   per-namespace backend selection, the §2.4 / Posture constraint on Turbopuffer
   benchmarks, and the Karpenter/KEDA deploy shape the burst build node rides.
-- `CLAUDE.md` § "search owns the engine"; `AGENTS.md` § "Where findings go" /
-  "Build & test".
+- See the [engine change guide](README.md#engine-changes).

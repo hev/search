@@ -86,7 +86,7 @@ counterpart noted.
    toward `HEVSEARCH_MAX_BODY_BYTES` with indexes built after. Simplest; the wrong
    call only if first-load wall-clock / cost becomes a real workload constraint.
    **Engine change:** possibly remove `/import` as dead surface (a subtractive
-   change to record per `AGENTS.md`).
+   change to record per the [engine change guide](README.md#engine-changes)).
 
 ## Semantics and constraints to weigh
 
@@ -131,7 +131,7 @@ strategy, and the async lifecycle. Layer owns: deciding *when* a load is a bulk
 first-load vs an incremental write, reading the Warehouse, embedding, and
 sequencing compact + index. This RFC stays on the engine side of that line and
 defers the orchestration design to RFC 0086. Adding pipeline orchestration *into*
-the engine would be a boundary error (`AGENTS.md` § "The engine/edge test").
+the engine would be a boundary error ([engine change guide](README.md#engine-changes)).
 
 ## Open questions
 

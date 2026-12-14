@@ -8,22 +8,21 @@ Implementation issue: [hev/search#1](https://github.com/hev/search/issues/1)
 > operator (admin path) over a `NetworkPolicy`; Layer is the auth boundary and the
 > engine's only client. Stock firnflow's internet-facing edge — API-key auth, the
 > per-principal + preauth-IP rate limiters, and proxy-header trust — is **dead
-> weight here and a boundary error to keep** (`CLAUDE.md` § "Engine (keep) vs edge
-> (shed)"; `AGENTS.md` § "The engine/edge test"). This RFC deletes it: two whole
+> weight here and a boundary error to keep** ([engine change guide](README.md#engine-changes)). This RFC deletes it: two whole
 > modules (`auth.rs`, `rate_limit.rs`), their wiring, two test files, three
 > dependencies, and the `HEVSEARCH_API_KEY` / `HEVSEARCH_ADMIN_API_KEY` /
 > `HEVSEARCH_METRICS_TOKEN` / `HEVSEARCH_RATE_LIMIT_*` / `HEVSEARCH_TRUST_PROXY_HEADERS`
 > config surface — ~900–1000 lines of Rust.
 >
 > The engine is a **hard fork** — nothing goes back to upstream regardless of
-> shape (`CLAUDE.md` § "This is a hard fork"). This removal is local and
+> shape ([engine change guide](README.md#engine-changes)). This removal is local and
 > permanent; record it as a deliberate divergence so a future hand cherry-pick
 > from upstream never silently re-adds it.
 
 ## Summary
 
 Auth, rate limiting, and proxy-header trust are **edge** concerns. The engine/edge
-split (`CLAUDE.md`) puts them in Layer — scoped keys bind a caller to its
+split ([engine change guide](README.md#engine-changes)) puts them in Layer — scoped keys bind a caller to its
 namespace(s), Layer does per-tenant authorization, Layer rate-limits. The engine
 keeps only what is physical and engine-shaped: **namespace = object-storage-prefix
 isolation**. Everything that validates a caller's *identity* or *budget* comes
@@ -33,7 +32,7 @@ reach it.
 
 ## Motivation: the engine/edge test, applied
 
-Run the test from `AGENTS.md`: *is this engine or edge?*
+Run the test from the [engine change guide](README.md#engine-changes): *is this engine or edge?*
 
 - API-key validation, bearer parsing, principal/scope checks → **edge** (identity).
 - Per-principal and preauth-IP rate limiting → **edge** (budget/abuse, a property
@@ -103,7 +102,7 @@ Layer is the auth boundary — but it is a footgun if someone runs the engine
 exposed. A single startup log line ("running without authentication; expects to
 sit behind a trusted gateway / NetworkPolicy") replaces the old open-mode warning.
 
-No defense-in-depth bearer is re-added. Per `CLAUDE.md`, auth is *the* flagship
+No defense-in-depth bearer is re-added. Per the [engine change guide](README.md#engine-changes), auth is *the* flagship
 removal; a "thin optional key just in case" would re-introduce the exact edge
 feature this RFC exists to shed, and the engine/edge test would flag it. If the
 engine ever needs to be reachable by something that isn't Layer, that is a new
@@ -111,12 +110,10 @@ RFC, not a leftover.
 
 ## Hard fork — stays local, permanently
 
-The engine is a hard fork that no longer feeds upstream (`CLAUDE.md` § "This is a
-hard fork"): additive *and* subtractive deltas are both ours and permanent, and
+The engine is a hard fork that no longer feeds upstream ([engine change guide](README.md#engine-changes)): additive *and* subtractive deltas are both ours and permanent, and
 **nothing is sent back to `gordonmurray/firnflow`**. The only upstream-adjacent
 risk is a future hand cherry-pick pulling in a fix that drags auth back with it —
-guard against that the same way `CLAUDE.md` mandates ("never let a pull silently
-re-add a deliberately-removed edge feature"). **Record it** as a deliberate
+check each imported fix against the [engine change guide](README.md#engine-changes). **Record it** as a deliberate
 divergence in the CHANGELOG so it reads as intentional and is never silently
 undone:
 
@@ -170,9 +167,7 @@ undone:
   (env reads), `state.rs:158`–`:206` (`build_auth_config`), `error.rs:23`–`:30`
   (auth error variants), `hevsearch-core/src/metrics.rs` (`auth_rejections`).
 - `Cargo.toml:62`/`:66`/`:71` — `tower_governor`/`governor`/`subtle`.
-- `CLAUDE.md` § "Engine (keep) vs edge (shed)" — auth is the canonical removal;
-  `AGENTS.md` § "Change protocol" — subtractive removals stay local and get
-  recorded.
+- See the [engine change guide](README.md#engine-changes).
 - `../layer/docs/rfcs/0086-hev-search-vectorstore-backend.md` § "The engine is
   headless; Layer is the edge" — the edge view: Layer supplies `deriveFromStore` +
   scoped keys, closing the tenancy gap stock firnflow defers to "a gateway".

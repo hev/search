@@ -220,7 +220,7 @@ The engine owns: the durable LSN (the commit version), the read-path gate
 Turbopuffer-shaped inbound wire, the client token passthrough, and *deciding* a
 per-request consistency level. Moving the per-request policy or the token wire
 format into the engine would be an edge concern leaking in
-(`AGENTS.md` § "The engine/edge test"); moving the wait-until-applied gate into
+([engine change guide](README.md#engine-changes)); moving the wait-until-applied gate into
 Layer would be the reverse error — the gateway cannot know when the engine's read
 path has applied a version. The current inert predicate injection is exactly that
 reverse error and is retired by this RFC.
