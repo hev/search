@@ -26,7 +26,7 @@ Tracking issue: hev/search#4
 > `422 UnsupportedByStore` on a `search` namespace. This is the headline of the
 > `label` and `hybrid-text-fusion-demo` workloads, so it is the most user-visible
 > engine gap. Fuzzy matching is **engine** work (it is search quality, the moat —
-> `CLAUDE.md`). Hard fork: lands here, stays here, no upstream PR.
+> [engine change guide](README.md#engine-changes)). Hard fork: lands here, stays here, no upstream PR.
 >
 > This RFC stacks on **engine RFC 0001 (alyze tokenizer)**: fuzzy matching is over
 > *tokens*, so it must agree with whatever tokenizer indexes the text. Read 0001
@@ -64,7 +64,7 @@ and Layer's `HybridText` leans on it: it expands a query into a BM25 leg plus on
 Today Layer's `HybridText` fans out N legs (BM25 + one fuzzy per token) and relies
 on the **upstream** store to fuse them (Turbopuffer multi-query + `rerank_by`
 RRF). hev search has no multi-leg fusion verb, and the engine/edge "one rule"
-(`CLAUDE.md`) forbids the gateway from fusing legs itself. The clean resolution is
+([engine change guide](README.md#engine-changes)) forbids the gateway from fusing legs itself. The clean resolution is
 **not** to teach the gateway to fuse, nor to add an N-leg fusion verb to the
 engine — it is to make fuzziness a property of the single FTS match:
 
@@ -176,7 +176,7 @@ concern for RFC 0086, not this RFC — the engine's job is to *match*.
 ## Alternatives considered
 
 - **Teach the gateway to fuse N fuzzy legs.** Rejected: violates the one rule
-  (`CLAUDE.md`) — fusion/relevance is engine work, and it would reimplement in
+  ([engine change guide](README.md#engine-changes)) — fusion/relevance is engine work, and it would reimplement in
   Layer exactly what the engine should own.
 - **Add an N-leg multi-query + RRF verb to the engine.** Rejected for fuzzy:
   unnecessary once fuzziness is a property of one FTS match. (A general multi-leg
@@ -191,8 +191,7 @@ concern for RFC 0086, not this RFC — the engine's job is to *match*.
 
 ## Fork delta
 
-Pure **additive engine capability** on a hard fork (`AGENTS.md` § "This is a hard
-fork") — no upstream PR. The motivation is Layer-opinionated (fuzzy parity with the
+Pure **additive engine capability** on a hard fork ([engine change guide](README.md#engine-changes)) — no upstream PR. The motivation is Layer-opinionated (fuzzy parity with the
 Turbopuffer wire Layer fronts the engine with), so like RFC 0001 it is ours, not a
 generic upstream contribution. Record the deltas (the `fuzzy` query field, the
 chosen match path) so a hand cherry-pick doesn't fight them. No subtractive edge
@@ -212,5 +211,4 @@ removal.
 - `../layer/docs/rfcs/0086-hev-search-vectorstore-backend.md` — the edge twin; the
   `422 UnsupportedByStore` the engine returns until this lands.
 - `bench/` — BEIR/FiQA quality harness for the eval gate.
-- `CLAUDE.md` § "Engine (keep) vs edge (shed)" / "The one rule", `AGENTS.md`
-  § "The engine/edge test".
+- See the [engine change guide](README.md#engine-changes).

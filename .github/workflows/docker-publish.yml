@@ -1,9 +1,7 @@
 name: Publish Docker image
 
 # Builds the hev search engine image with depot and pushes it to the
-# mesh-account ECR. We never publish our images to ghcr.io — that's the
-# portfolio house rule (see the lyr-level AGENTS.md, "Container images: ECR,
-# not ghcr.io"). Depot project + AWS/ECR account details live in `layer`.
+# mesh-account ECR. Keep these images off ghcr.io.
 #
 # Required configuration (repo/org secrets):
 #   AWS_ECR_ROLE_ARN — IAM role to assume for the ECR push (GitHub OIDC trust).

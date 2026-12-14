@@ -7,7 +7,7 @@ Tracking issue: _TBD_
 > `DELETE /ns/{ns}` remains the whole-namespace destructive operation. Layer's
 > search backend maps portable delete-by-id to this route. This is storage/index
 > behavior, squarely on the **engine** side of the engine/edge split
-> (`CLAUDE.md`), and lands permanently in this hard fork.
+> ([engine change guide](README.md#engine-changes)), and lands permanently in this hard fork.
 
 ## Summary
 
@@ -172,14 +172,14 @@ must-have and by-filter rides on top.)
   predicate path is nearly free given query already threads `only_if`, and the
   demo family's openFDA / recall flows want filtered purge. Ship both.
 - **Do it in the gateway (post-filter / re-upsert dance).** Rejected hard: it
-  violates the engine/edge split (`CLAUDE.md` § "The one rule") — deletion is an
+  violates the engine/edge split ([engine change guide](README.md#engine-changes)) — deletion is an
   engine/storage operation, and a gateway-side emulation cannot reclaim storage or
   honor deletion vectors. The fix lives in the engine.
 
 ## Fork delta
 
 Pure **additive engine capability** on a hard fork — lands here, stays here, no
-upstream PR (`AGENTS.md` § "This is a hard fork"). Record the new route and the
+upstream PR ([engine change guide](README.md#engine-changes)). Record the new route and the
 `table.delete` usage so a hand cherry-pick of an upstream change doesn't collide
 with it. No subtractive edge removal here.
 
@@ -198,4 +198,4 @@ with it. No subtractive edge removal here.
 - `../layer/docs/rfcs/0086-hev-search-vectorstore-backend.md` — the edge twin;
   `delete_ids` / `delete_all` mapping and the `422 UnsupportedByStore` the engine
   returns until this lands.
-- `CLAUDE.md` § "Engine (keep) vs edge (shed)", `AGENTS.md` § "The engine/edge test".
+- See the [engine change guide](README.md#engine-changes).

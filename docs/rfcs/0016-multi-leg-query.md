@@ -388,7 +388,7 @@ addresses `field: "text"` / `column: "vector"` only.
   own RFC; this call only reserves the addressing.
 - **Lifting the fuzzy clamp** (hev/search#9).
 - **Auth, tenancy, per-caller quotas.** The caps are engine resource bounds, not
-  tenant policy (`AGENTS.md`, engine/edge test).
+  tenant policy ([engine change guide](README.md#engine-changes), engine/edge test).
 
 ## Interactions with other RFCs
 

@@ -206,4 +206,4 @@ upstream cherry-picks must not silently remove `RowId`, `RowIdType`, string
   dependency on string ids.
 - `../layer/docs/rfcs/0086-hev-search-vectorstore-backend.md` — Layer-side search
   backend direction.
-- `CLAUDE.md` and `AGENTS.md` — engine/edge split and hard-fork posture.
+- See the [engine change guide](README.md#engine-changes).

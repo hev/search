@@ -7,9 +7,26 @@ Layer operates this engine) lives in `../../../layer/docs/rfcs/` — RFC 0086 th
 is the Layer-side twin of this engine.
 
 This series is numbered **independently** of Layer's series; an engine `0001` and
-a Layer `0001` are unrelated. Apply the engine/edge test (`AGENTS.md`) before
-adding one: if it's edge (auth, tenancy, rate limiting), it belongs in `../layer`,
-not here.
+a Layer `0001` are unrelated.
+
+## Engine changes
+
+Open a GitHub issue in hev/search for a bug or propose an RFC here with the
+workload that motivates it. Keep filtering, relevance, facets and storage in
+the engine. Layer handles authorization, rate limits, client protocols,
+embeddings, query history and cost. Namespace prefixes separate stored data.
+Layer decides who may access it. Its document cache serves point reads by ID,
+while engine caches reuse query results and object ranges.
+
+Develop this fork independently. Keep changes here and select individual fixes
+by hand. Avoid upstream rebases. Record deliberate removals in the changelog
+and check that imported fixes preserve them (see [RFC 0002](0002-remove-auth.md)).
+
+Test pure validators inline and exercise the router with tower `oneshot` in
+ignored MinIO integration tests. See the [build guide](../../README.md) and
+[CI test filters](../../.github/workflows/ci.yml).
+
+## Proposals
 
 | RFC | Title | State |
 |-----|-------|-------|
